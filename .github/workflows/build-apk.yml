@@ -16,54 +16,41 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Extract Android project
+        run: |
+          mkdir -p extracted
+          unzip -oq GPT-Android-Starter.zip -d extracted
+
+          echo "Extracted files:"
+          find extracted -maxdepth 4 -type f | head -100
+
+      - name: Locate Android project
+        run: |
+          PROJECT_DIR=$(find extracted -type f -name settings.gradle.kts | head -1 | xargs dirname)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: settings.gradle.kts not found!"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Project: $PROJECT_DIR"
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set Android SDK
-        run: |
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> $GITHUB_ENV
-
-      - name: Extract Android project
-        run: |
-          ZIP_FILE="GPT-Android-Starter.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP file not found!"
-            exit 1
-          fi
-
-          mkdir -p extracted
-          unzip -oq "$ZIP_FILE" -d extracted
-
-          echo "ZIP extracted successfully!"
-          find extracted -maxdepth 4 -type f | head -100
-
-      - name: Find Android project
-        id: project
-        run: |
-          WRAPPER=$(find extracted -type f -name gradlew | head -1)
-
-          if [ -z "$WRAPPER" ]; then
-            echo "ERROR: gradlew not found in ZIP!"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$WRAPPER")
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-
-          echo "Android project found:"
-          echo "$PROJECT_DIR"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build Debug APK
         run: |
           cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

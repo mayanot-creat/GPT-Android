@@ -1,58 +1,57 @@
+
 name: Build GPT Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
+    name: Build APK
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Locate project and build APK
-        shell: bash
+      - name: Locate Android project
         run: |
-          set -euo pipefail
-          PROJECT_FILE="$(find . -type f -name settings.gradle.kts -not -path '*/.gradle/*' | head -n 1)"
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "找不到 settings.gradle.kts。请确认 Android 项目源码已上传并解压到仓库。"
-            echo "仓库当前文件："
-            find . -maxdepth 4 -type f | sort | head -200
-            exit 1
+          echo "Current directory:"
+          pwd
+          echo "Project files:"
+          ls -la
+          echo "Searching for Gradle project..."
+          find . -maxdepth 5 \( -name settings.gradle -o -name settings.gradle.kts \)
+
+      - name: Build Debug APK
+        run: |
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            PROJECT_DIR=$(find . -maxdepth 5 -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs -r dirname)
+            if [ -z "$PROJECT_DIR" ]; then
+              echo "ERROR: Gradle project not found!"
+              exit 1
+            fi
+            cd "$PROJECT_DIR"
+            chmod +x gradlew
+            ./gradlew assembleDebug
           fi
-          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
-          echo "找到 Android 项目目录：$PROJECT_DIR"
-          gradle -p "$PROJECT_DIR" assembleDebug
-          APK_PATH="$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/app-debug.apk' | head -n 1)"
-          if [ -z "$APK_PATH" ]; then
-            echo "编译结束但没有找到 app-debug.apk"
-            exit 1
-          fi
-          cp "$APK_PATH" "$GITHUB_WORKSPACE/app-debug.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
+        if: success()
         with:
-          name: GPT-debug-apk
-          path: app-debug.apk
+          name: GPT-Android-APK
+          path: |
+            **/build/outputs/apk/debug/*.apk
           if-no-files-found: error
